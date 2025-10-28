@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>SemÃ¡foro & Clima - Raspberry Pi</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
+            font-family: 'Segoe UI', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 25px;
+            text-align: center;
+        }
+
+        /* SemÃ¡foro */
+        .semaforo {
+            background: #ffffff;
+            border-radius: 25px;
+            padding: 20px;
+            width: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 25px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .luz {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            margin: 12px 0;
+            background-color: #ccc;
+            opacity: 0.5;
+            transition: all 0.5s ease;
+            position: relative;
+        }
+
+        .luz::after {
+            content: "";
+            position: absolute;
+            top: -5px; left: -5px;
+            width: calc(100% + 10px);
+            height: calc(100% + 10px);
+            border-radius: 50%;
+            opacity: 0;
+            box-shadow: 0 0 20px currentColor;
+            transition: all 0.5s ease;
+        }
+
+        .vermelho.ativo { background-color: #ff6b6b; opacity: 1; color: #ff6b6b; }
+        .vermelho.ativo::after { opacity: 1; }
+
+        .amarelo.ativo { background-color: #ffd93d; opacity: 1; color: #ffd93d; }
+        .amarelo.ativo::after { opacity: 1; }
+
+        .verde.ativo { background-color: #6bcf6b; opacity: 1; color: #6bcf6b; }
+        .verde.ativo::after { opacity: 1; }
+
+        /* BotÃµes */
+        .botoes {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .botoes button {
+            padding: 10px 22px;
+            font-size: 16px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: #fff;
+        }
+
+        .btn-iniciar { background-color: #3498db; }
+        .btn-parar { background-color: #e74c3c; }
+        .btn-resetar { background-color: #95a5a6; }
+
+        .botoes button:hover {
+            transform: scale(1.05);
+            opacity: 0.9;
+        }
+
+        /* Input de cidade */
+        .cidade-form {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .cidade-form input, .cidade-form select {
+            padding: 10px;
+            font-size: 16px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+
+        /* Status e Clima */
+        .status, .clima {
+            margin-top: 10px;
+            text-align: center;
+            font-size: 18px;
+            min-height: 40px;
+        }
+
+        /* Loading */
+        .loading {
+            display: inline-block;
+            width: 24px;
+            height: 24px;
+            border: 3px solid #333;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .clima img {
+            vertical-align: middle;
+            width: 50px;
+            height: 50px;
+        }
+
+        .clima span {
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>SemÃ¡foro & Clima</h1>
+
+    <div class="semaforo">
+        <div class="luz vermelho {% if estado == 'Vermelho' %}ativo{% endif %}"></div>
+        <div class="luz amarelo {% if estado == 'Amarelo' %}ativo{% endif %}"></div>
+        <div class="luz verde {% if estado == 'Verde' %}ativo{% endif %}"></div>
+    </div>
+
+    <!-- FormulÃ¡rio de cidade -->
+    <form class="cidade-form" action="/" method="get">
+        <input type="text" name="cidade" placeholder="Digite outra cidade" value="{{ cidade or 'SÃ£o Paulo' }}">
+        <select name="sugestao">
+            <option value="">-- SugestÃµes --</option>
+            <option value="Tokyo,JP">Tokyo, JapÃ£o</option>
+            <option value="Paris,FR">Paris, FranÃ§a</option>
+            <option value="New York,US">New York, EUA</option>
+            <option value="Sydney,AU">Sydney, AustrÃ¡lia</option>
+            <option value="Cairo,EG">Cairo, Egito</option>
+            <option value="Moscow,RU">Moscou, RÃºssia</option>
+            <option value="Rio de Janeiro,BR">Rio de Janeiro, Brasil</option>
+        </select>
+        <button type="submit" class="btn-iniciar">Atualizar Clima</button>
+    </form>
+
+    <div class="status">
+        Estado do LED: <strong>{{ estado }}</strong>
+    </div>
+
+    {% if clima is not defined %}
+        <div class="clima">
+            Carregando clima <span class="loading"></span>
+        </div>
+    {% elif clima.erro %}
+        <div class="clima">
+            <strong>{{ clima.erro }}</strong>
+        </div>
+    {% else %}
+        <div class="clima">
+            <img src="https://openweathermap.org/img/wn/{{ clima.icone }}@2x.png" alt="Ãcone do clima">
+            <span>{{ clima.cidade }}, {{ clima.pais }} - {{ clima.temp }}Â°C - {{ clima.descricao }}</span>
+        </div>
+    {% endif %}
+</body>
+</html>
+
